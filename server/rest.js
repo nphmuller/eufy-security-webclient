@@ -3,6 +3,7 @@
  * 
  * Provides HTTP endpoints for:
  * - Live video streaming via fMP4 format
+ * - On-demand camera snapshots as JPEGs
  * - Configuration management (GET/POST)
  * - Health status monitoring
  * - Static file serving for web UI
@@ -23,12 +24,14 @@ const STATIC_DIR = process.env.STATIC_DIR || path.join(require.main.path, 'publi
 const app = express();
 const PORT = 3001;
 const MAX_STREAM_DURATION_MS = 15 * 60 * 1000;
+const SNAPSHOT_TIMEOUT_MS = 30 * 1000;
 
 // Currently active streaming device (only one device can stream at a time)
 let currentDevice = null;
 let streamLimitTimer = null;
 let streamIdleTimer = null;
 let deviceReleaseTimer = null;
+let snapshotDevice = null;
 
 function stopStreaming(serialNumber) {
     clearTimeout(streamLimitTimer);
@@ -78,13 +81,6 @@ function initRestServer() {
         next();
     });
 
-    /**
-     * fMP4 Live Stream Endpoint
-     * Route: GET /:serialNumber.mp4
-     * 
-     * Streams live video from a Eufy device in fMP4 format.
-     * Only one device can stream at a time to prevent resource conflicts.
-     */
     /**
      * Event Thumbnail Endpoint
      * Route: GET /event-thumb/:recordId
@@ -137,6 +133,55 @@ function initRestServer() {
         }
     });
 
+    app.post('/snapshot/:serialNumber', async (req, res) => {
+        const serialNumber = req.params.serialNumber;
+        res.set('Cache-Control', 'no-store');
+        res.type('text/plain');
+        if (!/^[A-Z0-9]+$/i.test(serialNumber)) {
+            return res.status(400).send('Invalid camera serial number.');
+        }
+        if (!eufy.isConnected()) {
+            return res.status(503).send('Open Advanced to sign in to Eufy or complete verification.');
+        }
+        if (snapshotDevice || (currentDevice && currentDevice !== serialNumber)) {
+            return res.status(409).send('A camera is busy. Try again when the other capture or live view ends.');
+        }
+
+        snapshotDevice = serialNumber;
+        const controller = new AbortController();
+        const abortCapture = () => controller.abort();
+        res.once('close', abortCapture);
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS)]);
+        try {
+            const snapshot = await eufy.captureSnapshot(serialNumber, signal);
+            signal.throwIfAborted();
+            if (!snapshot) return res.status(404).send('This camera does not support snapshots or is unavailable.');
+            if (snapshot.retained) return res.status(502).send('No fresh snapshot is available. Try again.');
+
+            res.type('image/jpeg').send(snapshot.jpeg);
+        } catch (error) {
+            if (controller.signal.aborted) return;
+            if (signal.aborted || error.reason === 'no-keyframe') {
+                return res.status(504).send('The camera took too long to send a picture. Try again.');
+            }
+            utils.log(`❌ Snapshot for ${serialNumber}: ${error.message}`, 'warn');
+            const message = error.name === 'CameraDisabledError'
+                ? 'The camera is switched off.'
+                : 'Could not take a fresh snapshot. Check the camera and try again.';
+            res.status(502).send(message);
+        } finally {
+            res.off('close', abortCapture);
+            snapshotDevice = null;
+        }
+    });
+
+    /**
+     * fMP4 Live Stream Endpoint
+     * Route: GET /:serialNumber.mp4
+     *
+     * Streams live video from a Eufy device in fMP4 format.
+     * Only one device can stream at a time to prevent resource conflicts.
+     */
     app.get('/:serialNumber.mp4', (req, res) => {
         const requestedDevice = req.params.serialNumber;
 
@@ -149,12 +194,13 @@ function initRestServer() {
         }
 
         // Prevent multiple simultaneous streams (resource limitation)
-        if (currentDevice && currentDevice !== requestedDevice) {
-            utils.log(`❌ Request for ${requestedDevice} denied - ${currentDevice} is already streaming`, 'warn');
+        const busyDevice = currentDevice || snapshotDevice;
+        if (busyDevice && busyDevice !== requestedDevice) {
+            utils.log(`❌ Request for ${requestedDevice} denied - ${busyDevice} is already in use`, 'warn');
             return res.status(409).json({
                 error: 'Device already streaming',
-                message: `Another device (${currentDevice}) is currently streaming. Please wait until it's finished.`,
-                currentDevice: currentDevice,
+                message: `Another device (${busyDevice}) is currently in use. Please wait until it's finished.`,
+                currentDevice: busyDevice,
                 requestedDevice: requestedDevice
             });
         }

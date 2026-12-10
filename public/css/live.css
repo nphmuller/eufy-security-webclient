@@ -7,67 +7,64 @@
 
 body {
     margin: 0;
-    padding: 1rem;
 }
 
 .live {
-    max-width: 48rem;
-    margin: 1rem auto;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 16rem;
+    padding: 0.5rem;
 }
 
 .live header {
     display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 1rem;
-    margin-bottom: 1rem;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
 }
 
 h1 {
-    margin: 0;
-    font-size: clamp(1.4rem, 4vw, 2rem);
+    margin: 0 auto 0 0;
+    font-size: clamp(1.1rem, 3vw, 1.5rem);
 }
 
 a { color: #a0cfff; }
-
-#camera-choice {
-    margin-bottom: 1rem;
-}
 
 select, button {
     font: inherit;
     min-height: 44px;
 }
 
-select { max-width: 100%; }
+#camera-choice { max-width: 100%; }
+select { max-width: min(50vw, 14rem); }
 
 .viewer {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     background: #080a0d;
     border: 1px solid #303640;
     border-radius: 0.75rem;
     overflow: hidden;
-    position: relative;
 }
 
 .placeholder {
-    display: grid;
-    place-items: center;
+    place-self: center;
     margin: 0;
-    min-height: 10rem;
-    aspect-ratio: 16 / 9;
     padding: 1rem;
-    box-sizing: border-box;
     color: #c1c8d3;
     text-align: center;
 }
 
-.placeholder[hidden] { display: none; }
-
-video {
+.viewer img,
+.viewer video {
     width: 100%;
-    vertical-align: middle;
-    aspect-ratio: 16 / 9;
-    max-height: 65vh;
+    height: 100%;
     object-fit: contain;
 }
 
@@ -81,24 +78,23 @@ video {
 
 #device-video-errorMessage.visible { display: block; }
 
-#device-video-btn {
-    width: 100%;
-    margin-top: 1rem;
-    padding: 0.75rem 1rem;
-    border: 0;
+button {
+    padding: 0.5rem 0.75rem;
+    border: 1px solid #667381;
     border-radius: 0.5rem;
-    background: #a0cfff;
-    color: #0d2238;
+    background: #222830;
+    color: inherit;
     font-weight: 700;
     cursor: pointer;
 }
 
-#device-video-btn:disabled {
+button:disabled {
     opacity: 0.5;
     cursor: default;
 }
 
 #live-status {
+    margin: 0;
     text-align: center;
     color: #c1c8d3;
 }

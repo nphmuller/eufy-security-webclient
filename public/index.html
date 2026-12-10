@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Eufy Live View</title>
+    <title>Eufy Camera</title>
     <link rel="icon" href="/favicon.ico">
     <link rel="stylesheet" href="/css/live.css">
     <script defer src="/js/video.js"></script>
@@ -12,21 +12,21 @@
 <body>
     <main class="live">
         <header>
-            <h1>Eufy Live View</h1>
+            <h1>Eufy Camera</h1>
+            <div id="camera-choice" hidden>
+                <select id="camera-select" aria-label="Camera"></select>
+            </div>
+            <button id="device-video-btn" type="button" disabled>Start Live View</button>
             <a href="/advanced">Advanced</a>
         </header>
-        <div id="camera-choice" hidden>
-            <label for="camera-select">Camera</label>
-            <select id="camera-select"></select>
-        </div>
-        <section class="viewer" aria-label="Live video">
-            <p id="camera-name" class="placeholder">Live video is off</p>
+        <p id="live-status" role="status">Connecting…</p>
+        <p id="device-video-errorMessage" role="alert"></p>
+        <section class="viewer" aria-label="Camera view">
+            <p id="camera-name" class="placeholder">No snapshot yet</p>
+            <img id="camera-snapshot" alt="Camera snapshot" hidden>
             <video id="device-video-video" controls autoplay muted playsinline hidden></video>
-            <p id="device-video-errorMessage" role="alert"></p>
             <span id="device-video-buffer" hidden></span>
         </section>
-        <button id="device-video-btn" type="button" disabled>Start Live View</button>
-        <p id="live-status" role="status">Connecting…</p>
     </main>
 </body>
 </html>

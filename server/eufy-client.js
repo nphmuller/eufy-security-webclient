@@ -428,6 +428,11 @@ async function readPresets(device) {
     }
 }
 
+function captureSnapshot(serialNumber, signal) {
+    const camera = devices.get(serialNumber)?.camera?.();
+    return camera?.snapshotLive ? camera.snapshotLive({ signal }) : null;
+}
+
 /**
  * Get Stored Picture
  * Latest push thumbnail retained by the SDK, in the format of the old 'picture' property
@@ -1157,6 +1162,7 @@ module.exports = {
     setVerifyCode,
     startStreamForDevice,
     stopStreamForDevice,
+    captureSnapshot,
     getEventThumbnail: (recordId) => events.getThumbnail(recordId),
     getEventCropPicture: (pictureId) => events.getCropPicture(pictureId),
     close

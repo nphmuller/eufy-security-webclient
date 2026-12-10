@@ -187,9 +187,9 @@ Tested with a Celeron N3150 (Braswell, i965 driver): `VIDEO_SCALE` `1152:-2` (ha
 
 ### Web Interface
 
-Open the [main page](http://localhost:3001) for **Start Live View** and **Stop Live View**.
-If your account has more than one camera, choose one from the camera selector.
-No stream starts until you click the button.
+Open the [main page](http://localhost:3001) to see a fresh still from the last selected camera, or the first available camera on a new browser. The still fills the available viewer space without cropping, and the page shows when it was received. A new picture is requested every 30 seconds while the page is visible. No button press is needed.
+
+Use **Start Live View** when you want continuous video and **Stop Live View** when you are done.
 
 Open [Advanced](http://localhost:3001/advanced) for initial login, settings, events, and diagnostics:
 
@@ -260,6 +260,7 @@ The browser's native notification system is used.
 - **GET /config**: Get current configuration
 - **POST /config**: Update configuration (JSON body)
 - **GET /:serialNumber.mp4**: Video transcoding stream endpoint (e.g., `/T8410P11234567890.mp4`)
+- **POST /snapshot/:serialNumber**: Capture one fresh JPEG from a camera
 - **GET /event-thumb/:recordId**: JPEG thumbnail of an event (only for events of a list the server delivered)
 - **GET /event-crop/:pictureId**: JPEG detection picture of an event (only for events of a list the server delivered)
 - **GET /logs**: The last 1000 server log entries as text file
