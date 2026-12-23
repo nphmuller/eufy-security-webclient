@@ -11,12 +11,14 @@
  */
 
 const express = require('express');
+const fs = require('fs');
 const path = require('path');
 
 const utils = require('./utils');
 const eufy = require('./eufy-client');
 const transcode = require('./transcode');
 const wsApi = require('./ws-api');
+const { renderViewer } = require('./viewer');
 
 // Directory for static files (HTML, CSS, JS)
 const STATIC_DIR = process.env.STATIC_DIR || path.join(require.main.path, 'public');
@@ -491,6 +493,13 @@ function initRestServer() {
     app.get('/advanced', (req, res) => {
         res.set('Cache-Control', 'no-cache');
         res.sendFile(path.join(STATIC_DIR, 'advanced.html'));
+    });
+
+    const viewerTemplate = fs.readFileSync(path.join(STATIC_DIR, 'index.html'), 'utf8');
+    app.get(['/', '/index', '/index.html'], (req, res) => {
+        res.set('Cache-Control', 'private, no-store');
+        res.vary('Cookie');
+        res.type('html').send(renderViewer(viewerTemplate, eufy.getViewerState(), req.headers.cookie, eufy.getCachedSnapshot));
     });
 
     // Serve static files (HTML, CSS, JS) for the web UI

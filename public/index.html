@@ -7,7 +7,7 @@
     <link rel="icon" href="/favicon.ico">
     <link rel="stylesheet" href="/css/live.css">
     <script defer src="/js/video.js"></script>
-    <script defer src="/js/live.js"></script>
+    <script defer src="/js/live.js?v=2"></script>
 </head>
 <body>
     <main class="live">
@@ -22,11 +22,12 @@
         <p id="live-status" role="status">Connecting…</p>
         <p id="device-video-errorMessage" role="alert"></p>
         <section class="viewer" aria-label="Camera view">
-            <p id="camera-name" class="placeholder">No snapshot yet</p>
-            <img id="camera-snapshot" alt="Camera snapshot" hidden>
+            <p id="camera-name" class="placeholder" hidden></p>
+            <img id="camera-snapshot" alt="Camera snapshot" {{snapshot}}>
             <video id="device-video-video" controls autoplay muted playsinline hidden></video>
             <span id="device-video-buffer" hidden></span>
         </section>
     </main>
+    <script type="application/json" id="viewer-state">{{viewerState}}</script>
 </body>
 </html>

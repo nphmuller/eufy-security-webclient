@@ -434,6 +434,13 @@ async function readPresets(device) {
     }
 }
 
+function getViewerState() {
+    if (!isConnected()) return null;
+    const cameras = getSortedDeviceSerials().filter(sn => devices.get(sn)?.camera?.());
+    const deviceNames = Object.fromEntries(cameras.map(sn => [sn, getDeviceName(sn)]));
+    return { cameras, deviceNames, login: { status: 'ok' } };
+}
+
 function getCachedSnapshot(serialNumber) {
     if (!devices.get(serialNumber)?.camera?.()) return null;
     const jpeg = utils.loadSnapshotFromDisk(serialNumber);
@@ -1174,6 +1181,7 @@ module.exports = {
     stopStreamForDevice,
     captureSnapshot: snapshots.capture,
     getCachedSnapshot,
+    getViewerState,
     getEventThumbnail: (recordId) => events.getThumbnail(recordId),
     getEventCropPicture: (pictureId) => events.getCropPicture(pictureId),
     close

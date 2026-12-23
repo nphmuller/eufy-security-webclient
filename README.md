@@ -187,7 +187,7 @@ Tested with a Celeron N3150 (Braswell, i965 driver): `VIDEO_SCALE` `1152:-2` (ha
 
 ### Web Interface
 
-Open the [main page](http://localhost:3001) to see the last selected camera, or the first available camera on a new browser. The page displays the latest saved snapshot immediately and requests a fresh one in parallel. It replaces the image as soon as the new one is ready and shows when it was captured. The page continues to request a new picture every 30 seconds while visible and outside live view. If a refresh fails, the last good picture stays visible.
+Open the [main page](http://localhost:3001) to see the last selected camera, or the first available camera on a new browser. The server includes the latest saved snapshot in the initial HTML so the browser can display it before the WebSocket connects. With multiple cameras, a preference cookie tells the server which camera to show. The page requests a fresh picture on load, replaces the image as soon as the new one is ready and shows when it was captured. The page continues to request a new picture every 30 seconds while visible and outside live view. If a refresh fails, the last good picture stays visible.
 
 Use **Start Live View** when you want continuous video and **Stop Live View** when you are done.
 

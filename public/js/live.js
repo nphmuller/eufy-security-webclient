@@ -14,7 +14,7 @@ let liveReconnect;
 let liveReady = false;
 let snapshotTimer;
 let snapshotRequest = null;
-let snapshotTime = null;
+let snapshotTime = snapshotImage.dataset.time ? new Date(Number(snapshotImage.dataset.time)) : null;
 
 // UI hooks for the shared player.
 function debugConsoleLog() {}
@@ -74,6 +74,7 @@ function liveLoadDevices(state) {
     const selected = liveCamera.value;
     let saved = selected;
     try { saved ||= localStorage.getItem(liveDeviceKey); } catch (e) { /* storage unavailable */ }
+    saved ||= snapshotImage.dataset.camera;
     liveCamera.replaceChildren();
     for (const [index, serial] of (state.cameras || []).entries()) {
         const option = document.createElement('option');
@@ -86,14 +87,29 @@ function liveLoadDevices(state) {
     livePlaceholder.textContent = liveCamera.selectedOptions[0]?.textContent || 'No snapshot yet';
     const wasReady = liveReady;
     liveReady = state.login?.status === 'ok';
-    const cameraChanged = liveCamera.value !== selected;
+    const cameraChanged = liveCamera.value !== (selected || snapshotImage.dataset.camera || '');
     if (!liveReady || cameraChanged) {
         cancelSnapshot();
         clearSnapshot();
     }
     uiUpdateVideoButton(isStreaming);
     if (!liveReady) liveStatus.textContent = 'Open Advanced to sign in to Eufy or complete verification.';
-    else if (!wasReady || cameraChanged) takeSnapshot();
+    else if (!wasReady || cameraChanged) {
+        rememberCamera();
+        takeSnapshot();
+    }
+}
+
+// Make the browser's selection available to the server on the next page load.
+function rememberCamera() {
+    if (!liveCamera.value || liveCamera.options.length < 2) return;
+    try {
+        localStorage.setItem(liveDeviceKey, liveCamera.value);
+    } catch (e) { /* storage unavailable */ }
+    try {
+        const secure = location.protocol === 'https:' ? '; Secure' : '';
+        document.cookie = `${liveDeviceKey}=${encodeURIComponent(liveCamera.value)}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
+    } catch (e) { /* cookies unavailable */ }
 }
 
 function liveConnect() {
@@ -121,7 +137,6 @@ function liveConnect() {
         if (liveSocket !== socket) return;
         liveReady = false;
         cancelSnapshot();
-        clearSnapshot();
         videoStopStream();
         liveStatus.textContent = 'Disconnected. Reconnecting…';
         liveReconnect = setTimeout(liveConnect, 3000);
@@ -203,7 +218,7 @@ liveCamera.addEventListener('change', () => {
     livePlaceholder.textContent = liveCamera.selectedOptions[0].textContent;
     videoHideError();
     uiUpdateVideoButton(isStreaming);
-    try { localStorage.setItem(liveDeviceKey, liveCamera.value); } catch (e) { /* storage unavailable */ }
+    rememberCamera();
     scheduleSnapshot(0);
 });
 
@@ -235,4 +250,6 @@ document.addEventListener('visibilitychange', () => {
     }
 });
 
+const initialState = JSON.parse(document.getElementById('viewer-state').textContent);
+if (initialState) liveLoadDevices(initialState);
 liveConnect();
