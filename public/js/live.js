@@ -20,7 +20,7 @@ let snapshotTime = null;
 function debugConsoleLog() {}
 function uiDebugLog() {}
 function uiLockDeviceList(streaming) {
-    liveCamera.disabled = streaming || snapshotRequest !== null;
+    liveCamera.disabled = streaming;
 }
 
 function uiUpdateVideoButton(streaming) {
@@ -29,12 +29,17 @@ function uiUpdateVideoButton(streaming) {
     liveButton.disabled = !streaming && (!liveReady || !liveCamera.value);
     uiLockDeviceList(streaming);
     liveVideo.hidden = !streaming;
-    snapshotImage.hidden = streaming || !snapshotTime;
-    livePlaceholder.hidden = streaming || !!snapshotTime;
+    const hasSnapshot = snapshotImage.hasAttribute('src');
+    snapshotImage.hidden = streaming || !hasSnapshot;
+    livePlaceholder.hidden = streaming || hasSnapshot;
 
     if (streaming) liveStatus.textContent = liveVideo.paused ? 'Starting live view…' : 'Live';
-    else if (snapshotTime) liveStatus.textContent = `Snapshot received at ${snapshotTime.toLocaleTimeString()}`;
-    else if (snapshotRequest) liveStatus.textContent = 'Taking snapshot…';
+    else if (hasSnapshot) {
+        const time = snapshotTime?.toDateString() === new Date().toDateString()
+            ? snapshotTime.toLocaleTimeString() : snapshotTime?.toLocaleString();
+        const label = time ? `Snapshot from ${time}` : 'Last saved snapshot';
+        liveStatus.textContent = snapshotRequest ? `${label} · Refreshing…` : label;
+    } else if (snapshotRequest) liveStatus.textContent = 'Taking snapshot…';
     else if (!liveReady) liveStatus.textContent = 'Connecting…';
     else liveStatus.textContent = liveCamera.value ? '' : 'No cameras found. Check device access in Advanced.';
 
@@ -88,7 +93,7 @@ function liveLoadDevices(state) {
     }
     uiUpdateVideoButton(isStreaming);
     if (!liveReady) liveStatus.textContent = 'Open Advanced to sign in to Eufy or complete verification.';
-    else if (!wasReady || cameraChanged) scheduleSnapshot(0);
+    else if (!wasReady || cameraChanged) takeSnapshot();
 }
 
 function liveConnect() {
@@ -123,6 +128,41 @@ function liveConnect() {
     });
 }
 
+async function loadSnapshot(endpoint, method, request) {
+    const response = await fetch(endpoint, { method, signal: request.signal });
+    if (!response.ok) {
+        if (method === 'GET') return; // No saved image yet.
+        const message = response.headers.get('Content-Type')?.startsWith('text/plain')
+            ? await response.text() : 'Could not load a fresh snapshot. Try again.';
+        if (snapshotRequest === request) videoShowError(message);
+        return;
+    }
+
+    const photo = await response.blob();
+    if (request.signal.aborted) return;
+    let url = URL.createObjectURL(photo);
+    try {
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        if (request.signal.aborted) return;
+        const previous = snapshotImage.getAttribute('src');
+        snapshotImage.src = url;
+        url = null; // The displayed image now owns the URL.
+        if (previous) URL.revokeObjectURL(previous);
+        const time = response.headers.get('X-Snapshot-Time');
+        snapshotTime = time ? new Date(time) : null;
+        if (method === 'POST') {
+            request.abort(); // A slower cache response must never replace a fresh image.
+            videoHideError();
+        }
+        uiUpdateVideoButton(false);
+        return true;
+    } finally {
+        if (url) URL.revokeObjectURL(url);
+    }
+}
+
 async function takeSnapshot() {
     if (!canCaptureSnapshot()) return;
 
@@ -131,46 +171,15 @@ async function takeSnapshot() {
     snapshotRequest = request;
     uiUpdateVideoButton(false);
 
-    let url;
-    try {
-        const serialNumber = encodeURIComponent(liveCamera.value);
-        const response = await fetch(`/snapshot/${serialNumber}`, { method: 'POST', signal: request.signal });
-        if (!response.ok) {
-            const message = response.headers.get('Content-Type')?.startsWith('text/plain')
-                ? await response.text()
-                : 'Could not load a fresh snapshot. Try again.';
-            if (snapshotRequest === request) {
-                clearSnapshot();
-                videoShowError(message);
-            }
-            return;
-        }
-
-        const photo = await response.blob();
-        if (snapshotRequest !== request) return;
-        url = URL.createObjectURL(photo);
-        const image = new Image();
-        image.src = url;
-        await image.decode();
-        if (snapshotRequest !== request) return;
-        clearSnapshot();
-        snapshotImage.src = url;
-        snapshotTime = new Date();
-        url = null; // The displayed image now owns the URL.
-        videoHideError();
-    } catch {
-        if (snapshotRequest !== request) return;
-        clearSnapshot();
-        videoShowError('Could not load a fresh snapshot. Try again.');
-    } finally {
-        if (url) URL.revokeObjectURL(url);
-        if (snapshotRequest === request) {
-            snapshotRequest = null;
-            uiUpdateVideoButton(false);
-            const delay = snapshotTime ? SNAPSHOT_REFRESH_MS - (performance.now() - started) : SNAPSHOT_REFRESH_MS;
-            scheduleSnapshot(Math.max(0, delay));
-        }
-    }
+    const endpoint = `/snapshot/${encodeURIComponent(liveCamera.value)}`;
+    const cached = !snapshotImage.hasAttribute('src') && loadSnapshot(endpoint, 'GET', request);
+    const [, fresh] = await Promise.allSettled([cached, loadSnapshot(endpoint, 'POST', request)]);
+    if (snapshotRequest !== request) return;
+    if (fresh.status === 'rejected') videoShowError('Could not load a fresh snapshot. Try again.');
+    snapshotRequest = null;
+    uiUpdateVideoButton(false);
+    const elapsed = fresh.value ? performance.now() - started : 0;
+    scheduleSnapshot(Math.max(0, SNAPSHOT_REFRESH_MS - elapsed));
 }
 
 liveButton.addEventListener('click', () => {

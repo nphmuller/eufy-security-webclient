@@ -187,7 +187,7 @@ Tested with a Celeron N3150 (Braswell, i965 driver): `VIDEO_SCALE` `1152:-2` (ha
 
 ### Web Interface
 
-Open the [main page](http://localhost:3001) to see a fresh still from the last selected camera, or the first available camera on a new browser. The still fills the available viewer space without cropping, and the page shows when it was received. A new picture is requested every 30 seconds while the page is visible. No button press is needed.
+Open the [main page](http://localhost:3001) to see the last selected camera, or the first available camera on a new browser. The page displays the latest saved snapshot immediately and requests a fresh one in parallel. It replaces the image as soon as the new one is ready and shows when it was captured. The page continues to request a new picture every 30 seconds while visible and outside live view. If a refresh fails, the last good picture stays visible.
 
 Use **Start Live View** when you want continuous video and **Stop Live View** when you are done.
 
@@ -223,11 +223,9 @@ This allows you to:
 The stream will start automatically when accessed and uses fMP4 format with H.264 video and AAC audio.
 
 ### Automatic Snapshots
-The server automatically extracts high-quality JPEG snapshots from the video stream:
-- Uses **adaptive keyframe detection** to identify I-frames with best quality
-- Snapshots are saved to `data/snapshots/<SERIAL_NUMBER>.jpg`
-- Automatically updated whenever a device is streaming
-- Available for all WebSocket clients via picture property updates
+After login, the server requests a fresh JPEG from each supported camera immediately and every **3 minutes**, even with no browser open. This briefly wakes idle cameras and can increase battery use. Cameras on the same station take turns. Live view takes priority, so a sibling camera may miss a refresh while the station is busy.
+
+The server keeps the latest successful snapshot for each camera at `data/snapshots/<SERIAL_NUMBER>.jpg` across restarts. On-demand captures also update this file. When live view ends, the server extracts a snapshot from the last video keyframe and sends a WebSocket picture update if the frame is newer.
 
 ### Event List
 The "Events" view shows the events of the selected camera that are stored on its HomeBase:
@@ -260,7 +258,8 @@ The browser's native notification system is used.
 - **GET /config**: Get current configuration
 - **POST /config**: Update configuration (JSON body)
 - **GET /:serialNumber.mp4**: Video transcoding stream endpoint (e.g., `/T8410P11234567890.mp4`)
-- **POST /snapshot/:serialNumber**: Capture one fresh JPEG from a camera
+- **GET /snapshot/:serialNumber**: Read the last saved JPEG without waking the camera (404 if none)
+- **POST /snapshot/:serialNumber**: Capture and save a fresh JPEG. Both snapshot endpoints include the capture time in `X-Snapshot-Time` when available.
 - **GET /event-thumb/:recordId**: JPEG thumbnail of an event (only for events of a list the server delivered)
 - **GET /event-crop/:pictureId**: JPEG detection picture of an event (only for events of a list the server delivered)
 - **GET /logs**: The last 1000 server log entries as text file

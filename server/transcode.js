@@ -11,8 +11,6 @@
 
 const { spawn } = require('child_process');
 const { PassThrough } = require('stream');
-const fs = require('fs');
-const path = require('path');
 const eventEmitter = require('events');
 
 const utils = require('./utils');
@@ -37,6 +35,7 @@ let lastKeyframeSegment = null;        // Latest keyframe segment (moof + mdat)
 
 // Snapshot management
 let lastSnapshotBuffer = null;         // In-memory snapshot buffer
+let lastSnapshotTime = null;
 let segmentCounter = 0;                // Segment counter for keyframe detection
 let segmentSizes = [];                 // Track segment sizes for adaptive threshold
 let largestSegmentSize = 0;            // Largest segment size seen
@@ -138,6 +137,7 @@ function startTranscoding() {
     initSegment = null;
     isCapturingInit = true;
     lastKeyframeSegment = null;
+    lastSnapshotBuffer = null;
     segmentCounter = 0;
     segmentSizes = [];
     largestSegmentSize = 0;
@@ -204,16 +204,16 @@ function startTranscoding() {
         '-flags', 'low_delay',             // Minimize buffering
         '-probesize', '32',                // Minimal probing for faster startup
         '-analyzeduration', '0',           // No analysis delay
-        '-i', 'pipe:0',                    // Read from stdin
         '-thread_queue_size', '512',       // Input thread queue size
+        '-i', 'pipe:0',                    // Read from stdin
 
         // Audio input configuration (pipe:3 = file descriptor 3)
         '-f', 'aac',                       // AAC audio format (ADTS)
         '-fflags', 'nobuffer',             // Low latency
         '-probesize', '32',                // Minimal probing: every ADTS header states the format,
         '-analyzeduration', '0',           // otherwise ffmpeg waits ~3s before it starts the output
-        '-i', 'pipe:3',                    // Read from fd 3
         '-thread_queue_size', '512',       // Input thread queue size
+        '-i', 'pipe:3',                    // Read from fd 3
 
         // Map both inputs to output
         '-map', '0:v',                     // Video from first input
@@ -494,6 +494,7 @@ function captureSnapshot(boxType, box) {
 
             // Store keyframe segment with init segment for complete playable snapshot
             lastSnapshotBuffer = Buffer.concat([initSegment, lastKeyframeSegment]);
+            lastSnapshotTime = new Date().toISOString();
         } else {
             utils.log(`⏭️ Skipping non-keyframe segment #${segmentCounter}: ${segmentSize} bytes (${detection})`, 'debug');
         }
@@ -578,31 +579,25 @@ function saveSnapshotToDisk() {
         return;
     }
 
-    const snapshotPath = path.join(utils.snapshotDir, `${currentDevice}.jpg`);
-
-    // Ensure snapshots directory exists
-    if (!fs.existsSync(utils.snapshotDir)) {
-        fs.mkdirSync(utils.snapshotDir, { recursive: true });
-    }
-
     try {
-        // Store device SN for async callback
+        // Keep the frame timestamp and device for the async callback.
         const deviceSN = currentDevice;
+        const capturedAt = lastSnapshotTime;
 
         /**
          * FFmpeg Snapshot Extraction
          * Decodes fMP4 buffer and extracts first frame as high-quality JPEG
          */
         const ffmpeg = spawn('ffmpeg', [
-            '-y',                           // Overwrite output file
             '-f', 'mp4',                    // Input format
             '-i', 'pipe:0',                 // Read from stdin
             '-vframes', '1',                // Extract only first frame
-            '-update', '1',                 // Single image file, not an image sequence
             '-pix_fmt', 'yuvj420p',         // Full-range YUV for JPEG
             '-q:v', '2',                    // High quality JPEG (2-5 is best)
-            snapshotPath
+            '-f', 'image2pipe', '-vcodec', 'mjpeg', 'pipe:1'
         ]);
+        const chunks = [];
+        ffmpeg.stdout.on('data', chunk => chunks.push(chunk));
 
         // Write fMP4 buffer to FFmpeg stdin
         ffmpeg.stdin.write(lastSnapshotBuffer, (err) => {
@@ -619,13 +614,10 @@ function saveSnapshotToDisk() {
 
         // Handle successful snapshot extraction
         ffmpeg.on('close', (code) => {
-            if (code === 0) {
-                utils.log(`✅ Snapshot saved to disk: ${snapshotPath}`, 'debug');
-                // Update snapshot timestamp and emit event
-                utils.saveSnapshotDatetime(deviceSN);
-                ev.emit('snapshotSaved', deviceSN);
-            } else {
+            if (code !== 0 || !chunks.length) {
                 utils.log(`❌ Snapshot save failed with code ${code}`, 'error');
+            } else if (utils.saveSnapshot(deviceSN, Buffer.concat(chunks), capturedAt)) {
+                ev.emit('snapshotSaved', deviceSN);
             }
         });
 

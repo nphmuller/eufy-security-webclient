@@ -5,6 +5,7 @@
   "main": "main.js",
   "scripts": {
     "start": "node main.js",
+    "test": "node --test",
     "dev": "cross-env NODE_ENV=development node main.js",
     "prod": "cross-env NODE_ENV=production node main.js"
   },

@@ -15,6 +15,7 @@ const path = require('path');
 const utils = require('./utils');
 const { loadSdk, getSdkVersion } = require('./eufy-sdk');
 const { buildDeviceProperties } = require('./property-meta');
+const { createSnapshotService } = require('./snapshots');
 const events = require('./events');
 
 const transcode = require('./transcode');
@@ -201,6 +202,7 @@ function registerClientEvents(client) {
 
     client.on('sessionExpired', (error) => {
         utils.log('❌ Eufy session expired: ' + (error && error.message ? error.message : error), 'error');
+        snapshots.stop();
         loggedIn = false;
         loginState = { status: 'error', message: 'Session expired' };
         stations.clear();
@@ -280,6 +282,7 @@ async function handleLoginResult(result) {
             loggedIn = true;
             loginState = { status: 'ok' };
             broadcastSystemEvent('login ok');
+            snapshots.start();
             break;
         case sdk.LoginStatus.Captcha:
             loginState = { status: 'captcha', image: result.image };
@@ -345,6 +348,9 @@ function addDevice(device, info) {
 }
 const stationSnByDevice = new Map();
 const deviceInfo = new Map();                 // Serial number -> cloud device info (name, model, stationSn)
+const snapshots = createSnapshotService({
+    devices, stationSnByDevice, isConnected, getStreamingDevice: () => currentStreamingSN
+});
 
 /**
  * Device name by serial number (empty if the device has none)
@@ -428,9 +434,11 @@ async function readPresets(device) {
     }
 }
 
-function captureSnapshot(serialNumber, signal) {
-    const camera = devices.get(serialNumber)?.camera?.();
-    return camera?.snapshotLive ? camera.snapshotLive({ signal }) : null;
+function getCachedSnapshot(serialNumber) {
+    if (!devices.get(serialNumber)?.camera?.()) return null;
+    const jpeg = utils.loadSnapshotFromDisk(serialNumber);
+    if (!jpeg?.length) return null;
+    return { jpeg, capturedAt: utils.loadSnapshotDatetime(serialNumber) };
 }
 
 /**
@@ -596,6 +604,7 @@ async function startStreamForDevice(serialNumber) {
 
     utils.log(`📲 Starting livestream for device: ${serialNumber}`, 'debug');
     currentStreamingSN = serialNumber;
+    snapshots.prioritizeStream(serialNumber);
     const start = pendingStreamStart = {};
     let stream;
     try {
@@ -1133,6 +1142,7 @@ function isConnected() {
  * @returns {Promise} Promise that resolves when connection is closed
  */
 async function close() {
+    snapshots.stop();
     if (eufyClient) {
         utils.log('Closing connection to Eufy...', 'info');
         stopActiveStream();
@@ -1162,7 +1172,8 @@ module.exports = {
     setVerifyCode,
     startStreamForDevice,
     stopStreamForDevice,
-    captureSnapshot,
+    captureSnapshot: snapshots.capture,
+    getCachedSnapshot,
     getEventThumbnail: (recordId) => events.getThumbnail(recordId),
     getEventCropPicture: (pictureId) => events.getCropPicture(pictureId),
     close

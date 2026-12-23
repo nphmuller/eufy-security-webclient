@@ -357,12 +357,13 @@ function loadPictureHash(deviceSN) {
 }
 
 /**
- * Save Snapshot Datetime
- * Records the timestamp when a snapshot was taken
- * Preserves existing hash and datetime fields
+ * Publish a complete JPEG and preserve the event picture's hash and timestamp.
  * @param {string} deviceSN - Device serial number
+ * @param {Buffer} jpeg - Encoded snapshot
+ * @param {string} capturedAt - ISO timestamp of the frame
+ * @returns {boolean} Whether the snapshot was saved
  */
-function saveSnapshotDatetime(deviceSN) {
+function saveSnapshot(deviceSN, jpeg, capturedAt) {
     let hashes = {};
 
     // Load existing hashes from disk
@@ -374,10 +375,22 @@ function saveSnapshotDatetime(deviceSN) {
         log(`⚠️ Failed to load picture hashes: ${err.message}`, 'warn');
     }
 
-    // Update snapshotDatetime while preserving other fields
+    // A stream's final keyframe can finish encoding after a newer still arrived.
+    if (hashes[deviceSN]?.snapshotDatetime > capturedAt) return false;
+    const file = path.join(SNAPSHOT_DIR, `${deviceSN}.jpg`);
+    const temporary = `${file}.tmp`;
+    try {
+        fs.mkdirSync(SNAPSHOT_DIR, { recursive: true });
+        fs.writeFileSync(temporary, jpeg);
+        fs.renameSync(temporary, file);
+    } catch (error) {
+        log(`Failed to cache snapshot for ${deviceSN}: ${error.message}`, 'warn');
+        return false;
+    }
+
     hashes[deviceSN] = {
         ...hashes[deviceSN],  // Preserve existing fields (e.g., hash, datetime)
-        snapshotDatetime: new Date().toISOString()
+        snapshotDatetime: capturedAt
     };
 
     // Persist updated data to disk
@@ -387,6 +400,7 @@ function saveSnapshotDatetime(deviceSN) {
     } catch (err) {
         log(`❌ Failed to save snapshot datetime: ${err.message}`, 'error');
     }
+    return true;
 }
 
 /**
@@ -424,7 +438,7 @@ module.exports = {
     generateChecksum,
     savePictureHash,
     loadPictureHash,
-    saveSnapshotDatetime,
+    saveSnapshot,
     loadSnapshotDatetime,
 
     // Stream client tracking
