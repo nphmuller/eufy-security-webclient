@@ -196,6 +196,7 @@ function startTranscoding() {
         '-loglevel', CONFIG.FFMPEG_LOG_LEVEL || 'warning',
         ...(utils.logLevel >= 4 ? ['-report'] : []),
 
+        // Recent FFmpeg versions reject -thread_queue_size on either input (exit 234).
         // Video input configuration (pipe:0 = stdin)
         ...(useVaapi ? vaapiInputArgs : []),
         '-f', (videoMetadata.videoCodec === 'H264' ? 'h264' : 'hevc'),  // Input format
@@ -204,7 +205,6 @@ function startTranscoding() {
         '-flags', 'low_delay',             // Minimize buffering
         '-probesize', '32',                // Minimal probing for faster startup
         '-analyzeduration', '0',           // No analysis delay
-        '-thread_queue_size', '512',       // Input thread queue size
         '-i', 'pipe:0',                    // Read from stdin
 
         // Audio input configuration (pipe:3 = file descriptor 3)
@@ -212,7 +212,6 @@ function startTranscoding() {
         '-fflags', 'nobuffer',             // Low latency
         '-probesize', '32',                // Minimal probing: every ADTS header states the format,
         '-analyzeduration', '0',           // otherwise ffmpeg waits ~3s before it starts the output
-        '-thread_queue_size', '512',       // Input thread queue size
         '-i', 'pipe:3',                    // Read from fd 3
 
         // Map both inputs to output
